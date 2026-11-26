@@ -35,7 +35,7 @@ enum class PadKind //定义的焊盘的类型,决定焊盘是穿孔还是表面�
 enum class PadShape //定义焊盘的形状
 {
     Rect,          // 矩形
-    RoundedRect,   // 圆角矩形
+    RoundedRect,   // 圆角半径为宽、高较小值的四分之一
     Circle         // 圆形
 };
 struct Bounds //这个结构体是用来表示元件的边界的外接矩形, 用于绘制和选择使用
@@ -56,7 +56,7 @@ public:
     virtual ItemType GetType() const = 0; //获得元件的类型, 所以类型定义在一个枚举里
     virtual void Translate(double dx, double dy) = 0;  // 这个是元件的整体平移(相对于封装原点,上边有定义), 可以表示这个元件的位置
     virtual std::unique_ptr<FootprintItem> Clone() const = 0; //用于撤销服务和复制粘贴
-    // 判断鼠标是否命中图元，具体算法由子类实现
+    // 判断鼠标是否命中图元，tolerance 是额外允许的欧氏距离（mm）。
     virtual bool HitTest(
         double x, double y, double tolerance
     ) const = 0;

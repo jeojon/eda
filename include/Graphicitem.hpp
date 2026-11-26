@@ -6,7 +6,7 @@
 /*   
     约定：
     坐标全部使用封装局部坐标，单位 mm
-    旋转角度rotation、startAngle、sweepAngle 统一使用角度制
+    Y 轴向上，角度用度，逆时针为正，负扫角沿顺时针
     多边形points按边界顺序排列，绘制时自动首尾闭合，不重复存首点
     命中检测tolerance使用 mm；线段、矩形、多边形等根据真实几何进行检测
 */
@@ -47,7 +47,7 @@ public:
     std::unique_ptr<FootprintItem> Clone() const override; //用于复制撤销, 需要重写
     void Translate(double dx, double dy) override; //平移矩形
 
-    Bounds GetBounds() const; //返回矩形4的边界(矩形)
+    Bounds GetBounds() const; //返回空心矩形轮廓的外接矩形
 
     bool HitTest(double x, double y, double tolerance) const override; //判断鼠标点击的点是否在矩形上, 用于鼠标选择矩形使用, 需要重写
     // 前两个参数判断鼠标的坐标, tolerance是容差, 也就是鼠标点击的点离矩形的距离小于tolerance就认为是点击了矩形
@@ -67,7 +67,7 @@ public:
     double radiusX = 1.0;//半径X
     double radiusY = 1.0;//半径Y
 
-    double startAngle = 0.0;//起始角度
+    double startAngle = 0.0;//椭圆局部参数的起始角度
     double sweepAngle = 90.0;//扫过的角度
     double rotation = 0.0;//旋转角度
     double lineWidth = 0.15;//线的宽度
@@ -92,7 +92,7 @@ public:
     //基本的参数
     std::vector<Point2D> points; //多边形的点集合
     double lineWidth = 0.15; //线的宽度
-    bool filled = false;
+    bool filled = false; //为 true 时还检测多边形内部
     std::unique_ptr<FootprintItem> Clone() const override; //用于复制撤销, 需要重写
     void Translate(double dx, double dy) override; //相对原点的位置
 
@@ -116,7 +116,7 @@ public:
     double width = 1.0; //单个字符的名义宽度
     double rotation = 0.0; //旋转角度
     double strokeWidth = 0.15; //笔画宽度
-    std::string text; //文本内容    
+    std::string text; //单行 UTF-8 文本
     
     std::unique_ptr<FootprintItem> Clone() const override; //用于复制撤销, 需要重写
     void Translate(double dx, double dy) override; //相对原点的位置
