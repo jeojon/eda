@@ -17,9 +17,10 @@ class IFootprintEditor
 public:
     virtual ~IFootprintEditor() = default;
 
-    // 在指定中心位置添加默认表面贴装焊盘，自动分配编号，drill 为 0。
+    // 在指定面和中心位置添加默认表面贴装焊盘，自动分配编号，drill 为 0。
     virtual bool AddSmdPad(
         Footprint& footprint, double x, double y,
+        Side side = Side::Front,
         std::string* error = nullptr
     ) const = 0;
 
@@ -29,15 +30,17 @@ public:
         std::string* error = nullptr
     ) const = 0;
 
-    // 根据两个端点添加丝印线段，使用默认线宽。
+    // 根据两个端点在指定图层添加线段，使用默认线宽。
     virtual bool AddLine(
         Footprint& footprint, Point2D start, Point2D end,
+        Layer layer = Layer::F_Silkscreen,
         std::string* error = nullptr
     ) const = 0;
 
-    // 根据两个对角点添加未旋转的空心丝印矩形，点的先后顺序不限。
+    // 根据两个对角点添加未旋转的空心矩形，点的先后顺序不限。
     virtual bool AddRect(
         Footprint& footprint, Point2D start, Point2D end,
+        Layer layer = Layer::F_Silkscreen,
         std::string* error = nullptr
     ) const = 0;
 
@@ -48,19 +51,22 @@ public:
         Footprint& footprint, Point2D centre,
         double radiusX, double radiusY,
         double startAngle = 0.0, double sweepAngle = 90.0,
-        double rotation = 0.0, std::string* error = nullptr
+        double rotation = 0.0, Layer layer = Layer::F_Silkscreen,
+        std::string* error = nullptr
     ) const = 0;
 
     // 顶点按边界顺序排列，至少三个，不重复保存首点。
     // filled 为 true 时绘制实心多边形，否则只绘制轮廓。
     virtual bool AddPolygon(
         Footprint& footprint, const std::vector<Point2D>& points,
-        bool filled = false, std::string* error = nullptr
+        bool filled = false, Layer layer = Layer::F_Silkscreen,
+        std::string* error = nullptr
     ) const = 0;
 
     // 在指定中心位置添加单行 UTF-8 文本，使用默认字符尺寸及笔画宽度。
     virtual bool AddText(
         Footprint& footprint, Point2D position, const std::string& text,
+        Layer layer = Layer::F_Silkscreen,
         std::string* error = nullptr
     ) const = 0;
 

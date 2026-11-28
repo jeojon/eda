@@ -12,6 +12,7 @@ public:
     // 添加 SMD 焊盘或 THT 引脚，两种类型共用 PadItem。
     bool AddSmdPad(
         Footprint& footprint, double x, double y,
+        Side side = Side::Front,
         std::string* error = nullptr
     ) const override;
 
@@ -20,14 +21,16 @@ public:
         std::string* error = nullptr
     ) const override;
 
-    // 添加丝印图元，具体参数约定见 IFootprintEditor。
+    // 在指定图层添加普通图元，具体参数约定见 IFootprintEditor。
     bool AddLine(
         Footprint& footprint, Point2D start, Point2D end,
+        Layer layer = Layer::F_Silkscreen,
         std::string* error = nullptr
     ) const override;
 
     bool AddRect(
         Footprint& footprint, Point2D start, Point2D end,
+        Layer layer = Layer::F_Silkscreen,
         std::string* error = nullptr
     ) const override;
 
@@ -35,16 +38,19 @@ public:
         Footprint& footprint, Point2D centre,
         double radiusX, double radiusY,
         double startAngle = 0.0, double sweepAngle = 90.0,
-        double rotation = 0.0, std::string* error = nullptr
+        double rotation = 0.0, Layer layer = Layer::F_Silkscreen,
+        std::string* error = nullptr
     ) const override;
 
     bool AddPolygon(
         Footprint& footprint, const std::vector<Point2D>& points,
-        bool filled = false, std::string* error = nullptr
+        bool filled = false, Layer layer = Layer::F_Silkscreen,
+        std::string* error = nullptr
     ) const override;
 
     bool AddText(
         Footprint& footprint, Point2D position, const std::string& text,
+        Layer layer = Layer::F_Silkscreen,
         std::string* error = nullptr
     ) const override;
 

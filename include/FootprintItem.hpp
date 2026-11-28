@@ -11,10 +11,26 @@
 using std::string;
 using std::vector;
 //一些基本的枚举
-enum class Layer // 表示层级, 一个铜层, 一个丝印层, 主要用于绘制和保存使用
+// 简化双面板模型，暂未定义内层、Fab、Courtyard 或层组。
+enum class Layer
 {
-    Copper, //铜
-    SilkScreen //丝印
+    F_Cu,           // 正面铜层
+    B_Cu,           // 背面铜层
+
+    F_Mask,         // 正面阻焊层
+    B_Mask,         // 背面阻焊层
+
+    F_Silkscreen,   // 正面丝印层
+    B_Silkscreen,   // 背面丝印层
+
+    F_Paste,        // 正面锡膏层，暂时预留
+    B_Paste         // 背面锡膏层，暂时预留
+};
+
+enum class Side
+{
+    Front,
+    Back
 };
 
 enum class ItemType //元件的类型
@@ -98,6 +114,8 @@ public:
 
     PadKind kind = PadKind::Smd; //表示穿孔还是表面,具体的见枚举
     PadShape shape = PadShape::RoundedRect; //形状
+    // SMD 只属于所在面的铜层和阻焊层，THT 始终属于双面的铜层和阻焊层。
+    Side side = Side::Front; // 仅 SMD 的图层归属由 side 决定
 
     std::string number; //焊盘的编号, 决定了元件的引脚和电路板的连接关系
     std::string name; //焊盘的名称, 这个是元件的引脚名称, 主要用于元件的识别和绘制
@@ -110,7 +128,7 @@ public:
     double rotation = 0.0; //旋转角度
 
     double drill = 0.0; //表示钻孔的直径大小, 要是表面涂装就是0, 要是穿孔就是钻孔的直径大小
-    double maskExpansion = 0.1; //这个是开窗大小,就是焊盘的外接矩形与实际焊盘的差值
+    double maskExpansion = 0.1; // 阻焊开窗由焊盘形状、尺寸和此扩展量推导
     double clearance = 0.2; //安全距离, 也就是两个焊盘最小间距
 
     std::unique_ptr<FootprintItem> Clone() const override; //用于复制撤销, 需要重写
@@ -130,7 +148,7 @@ public:
 class GraphicItem : public FootprintItem //除了焊盘的其他元件, 圆弧,直线等
 {
 public:
-    Layer layer = Layer::SilkScreen; //默认为丝印层
+    Layer layer = Layer::F_Silkscreen; // 普通图元只属于一个图层，默认正面丝印
 };
 
 

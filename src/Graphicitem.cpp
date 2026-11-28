@@ -2,6 +2,23 @@
 #include <cmath>
 #include <algorithm>
 
+static bool IsValidLayer(Layer layer)
+{
+    switch (layer)
+    {
+        case Layer::F_Cu:
+        case Layer::B_Cu:
+        case Layer::F_Mask:
+        case Layer::B_Mask:
+        case Layer::F_Silkscreen:
+        case Layer::B_Silkscreen:
+        case Layer::F_Paste:
+        case Layer::B_Paste:
+            return true;
+    }
+    return false;
+}
+
 static std::size_t TextCharacterCount(const std::string& text)
 {
     // UTF-8 后续字节以 10 开头，只把每个码点的首字节计入宽度。
@@ -97,6 +114,10 @@ bool LineItem::Validate(std::string* error) const
             *error += message + "\n";
     };
 
+    if (!IsValidLayer(layer)){
+        addError("Invalid graphic layer.");
+    }
+
     if (!std::isfinite(start.x) || !std::isfinite(start.y)){
         addError("Invalid start point.");
     }
@@ -134,6 +155,10 @@ bool RectItem::Validate(std::string* error) const
             *error += message + "\n";
     };
 
+    if (!IsValidLayer(layer)){
+        addError("Invalid graphic layer.");
+    }
+
     if (!std::isfinite(centre.x) || !std::isfinite(centre.y)){
         addError("Invalid centre point.");
     }
@@ -168,6 +193,10 @@ bool ArcItem::Validate(std::string* error) const
         if (error != nullptr)
             *error += message + "\n";
     };
+
+    if (!IsValidLayer(layer)){
+        addError("Invalid graphic layer.");
+    }
 
     if (!std::isfinite(centre.x) || !std::isfinite(centre.y)){
         addError("Invalid centre point.");
@@ -214,6 +243,10 @@ bool PolygonItem::Validate(std::string* error) const
         if (error != nullptr)
             *error += message + "\n";
     };
+    if (!IsValidLayer(layer)){
+        addError("Invalid graphic layer.");
+    }
+
     if(points.size()<3){
         addError("The number of points must not be smaller than 3.");
     }
@@ -254,6 +287,10 @@ bool TextItem::Validate(std::string* error) const
         if (error != nullptr)
             *error += message + "\n";
     };
+
+    if (!IsValidLayer(layer)){
+        addError("Invalid graphic layer.");
+    }
 
     if (!std::isfinite(position.x) || !std::isfinite(position.y)){
         addError("Invalid position point.");

@@ -14,6 +14,7 @@ std::unique_ptr<FootprintItem> PadItem::Clone()const{
     auto clone = std::make_unique<PadItem>();
     clone->kind = kind;
     clone->shape = shape;
+    clone->side = side;
     clone->number = number;
     clone->name = name;
     clone->x = x;
@@ -59,6 +60,10 @@ bool PadItem::Validate(std::string* error)const{
     if(!std::isfinite(rotation)||rotation<0||rotation>=360){
 
         addError("rotation should not be smaller than 0 or bigger than 360");
+    }
+
+    if (side != Side::Front && side != Side::Back){
+        addError("Invalid pad side.");
     }
 
     //根据焊盘种类判断钻孔直径是否合规
