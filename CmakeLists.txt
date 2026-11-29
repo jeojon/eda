@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(outiline LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# ---------------------------------------------------------------------------
+# 查找 wxWidgets（静态库，MSVC x64）
+#   优先用环境变量 WXWIN，其次用 D:/wxWeigets/wxWidgets-3.3.3
+#   也可以用 -DwxWidgets_ROOT_DIR=... 手动指定
+# ---------------------------------------------------------------------------
+set(wxWidgets_USE_STATIC ON)
+set(wxWidgets_USE_UNICODE ON)
+
+if(WIN32 AND NOT wxWidgets_ROOT_DIR)
+    if(DEFINED ENV{WXWIN} AND EXISTS "$ENV{WXWIN}/include/wx/wx.h")
+        set(wxWidgets_ROOT_DIR "$ENV{WXWIN}" CACHE PATH "wxWidgets root directory")
+    elseif(EXISTS "D:/wxWeigets/wxWidgets-3.3.3/include/wx/wx.h")
+        set(wxWidgets_ROOT_DIR "D:/wxWeigets/wxWidgets-3.3.3"
+            CACHE PATH "wxWidgets root directory")
+    endif()
+endif()
+
+if(WIN32 AND wxWidgets_ROOT_DIR AND NOT wxWidgets_LIB_DIR)
+    if(EXISTS "${wxWidgets_ROOT_DIR}/lib/vc_x64_lib")
+        set(wxWidgets_LIB_DIR "${wxWidgets_ROOT_DIR}/lib/vc_x64_lib"
+            CACHE PATH "wxWidgets library directory")
+    elseif(EXISTS "${wxWidgets_ROOT_DIR}/lib/vc_x64_dll")
+        set(wxWidgets_LIB_DIR "${wxWidgets_ROOT_DIR}/lib/vc_x64_dll"
+            CACHE PATH "wxWidgets library directory")
+    endif()
+endif()
+
+if(WIN32 AND wxWidgets_LIB_DIR AND NOT wxWidgets_CONFIGURATION)
+    if(EXISTS "${wxWidgets_LIB_DIR}/mswu")
+        set(wxWidgets_CONFIGURATION mswu CACHE STRING "wxWidgets configuration")
+    endif()
+endif()
+
+if(NOT wxWidgets_ROOT_DIR)
+    message(FATAL_ERROR "没有找到 wxWidgets：请设置 wxWidgets_ROOT_DIR 或环境变量 WXWIN")
+endif()
+
+find_package(wxWidgets REQUIRED COMPONENTS core base)
+
+# ---------------------------------------------------------------------------
+# 可执行程序：目前只编译
+#   src/app.cpp       —— 程序入口（wxApp）和主窗口创建
+#   src/MainFrame.cpp —— 主窗口（菜单栏 + 三栏布局 + 状态栏）
+# 其余文件（图元、封装数据、编辑服务、测试）暂时不参与编译
+# ---------------------------------------------------------------------------
+add_executable(outiline WIN32
+    src/app.cpp
+    src/MainFrame.cpp
+)
+
+target_include_directories(outiline PRIVATE include)
+
+if(TARGET wxWidgets::wxWidgets)
+    target_link_libraries(outiline PRIVATE wxWidgets::wxWidgets)
+else()
+    include(${wxWidgets_USE_FILE})
+    target_link_libraries(outiline PRIVATE ${wxWidgets_LIBRARIES})
+endif()
+
+if(MSVC)
+    # /utf-8 必须有：源码里的中文字符串按 UTF-8 解析，否则界面会乱码
+    target_compile_options(outiline PRIVATE /utf-8 /W4)
+    # app.hpp 里 <iostream> 在 wx/wx.h 之前被包含，会让 wx 头文件报一堆
+    # C4996（strcpy 等“不安全函数”），这里统一关掉，保持编译输出干净
+    target_compile_definitions(outiline PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+    target_compile_options(outiline PRIVATE -Wall -Wextra)
+endif()
