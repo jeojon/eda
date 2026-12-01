@@ -1,4 +1,5 @@
 #include "FootprintCanvas.hpp"
+#include "HitTester.hpp"
 
 #include <wx/dcbuffer.h>
 #include <wx/graphics.h>
@@ -41,6 +42,14 @@ FootprintCanvas::FootprintCanvas(wxWindow* parent)
     Bind(wxEVT_RIGHT_UP, &FootprintCanvas::OnRightUp, this);
 };
 
+// 设置当前正在编辑的封装
+void FootprintCanvas::SetFootprint(Footprint* footprint)
+{
+    footprint_ = footprint;     // 更新当前封装
+    selectedItem_ = nullptr;    // 清除之前的选中状态
+    Refresh(false);
+}
+
 // 绘图入口
 void FootprintCanvas::OnPaint(wxPaintEvent &event) {
     (void)event; // 先占位避免警告
@@ -57,6 +66,17 @@ void FootprintCanvas::OnPaint(wxPaintEvent &event) {
     DrawGrid(*gc);
     // 绘制坐标轴
     DrawAxes(*gc);
+    // 绘制当前封装
+    if (footprint_ != nullptr)
+    {
+        renderer_.DrawFootprint(
+            *gc,
+            *footprint_,
+            viewport_,
+            visibleLayers_,
+            selectedItem_
+        );
+    }
     // 释放Create()动态创建的指针
     delete gc;
 }
@@ -242,6 +262,9 @@ void FootprintCanvas::OnRightUp(wxMouseEvent &event) {
 void FootprintCanvas::OnLeftDown(wxMouseEvent &event) {
     // 涉及左键时要及时更改键盘焦点
     SetFocus();
+
+    if (footprint_ == nullptr) return;    // 如果当前没有封装，直接结束
+
     // 记录鼠标点击位置
     const wxPoint clickPosition = event.GetPosition();
 
@@ -252,7 +275,20 @@ void FootprintCanvas::OnLeftDown(wxMouseEvent &event) {
         static_cast<double>(clickPosition.y)
     });
 
-    // TODO: 后续交给HitTester 判断点击了哪个图元
+    // 将 wxPoint 转换为 Point2D
+    const Point2D screenPosition{
+        static_cast<double>(clickPosition.x),
+        static_cast<double>(clickPosition.y)
+    };
+
+    // 调用 HitTester 判断点击了哪个图元
+    selectedItem_ = HitTester::FindItemAt(
+        *footprint_,
+        viewport_,
+        screenPosition,
+        visibleLayers_,
+        6.0
+    );
     // TODO: 根据当前工具状态决定选择图元还是创建图元
     (void)modelPosition;  // 先占位避免警告
 }
@@ -261,4 +297,15 @@ void FootprintCanvas::OnLeftDown(wxMouseEvent &event) {
 void FootprintCanvas::OnLeftUp(wxMouseEvent &event) {
     // TODO: 后续处理绘图完成、图元拖动结束等操作
     (void)event; // 先占位避免警告
+}
+
+// 获取当前选中的图元
+FootprintItem* FootprintCanvas::GetSelectedItem() const {
+    return selectedItem_;
+}
+
+// 取消当前选中状态
+void FootprintCanvas::ClearSelection() {
+    selectedItem_ = nullptr;
+    Refresh(false);
 }

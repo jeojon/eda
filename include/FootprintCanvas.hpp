@@ -4,6 +4,9 @@
 #include <wx/gdicmn.h>
 
 #include "ViewportTransform.hpp"
+#include "FootprintItem.hpp"
+#include "FootprintRenderer.hpp"
+#include <vector>
 
 class wxGraphicsContext;
 class wxPaintEvent;
@@ -14,6 +17,12 @@ class FootprintCanvas : public wxPanel
 {
 public:
     FootprintCanvas(wxWindow *parent);
+    // 设置当前正在编辑的封装
+    void SetFootprint(Footprint* footprint);
+    // 获取当前选中的图元(给C提供接口)
+    FootprintItem* GetSelectedItem() const;
+    // 取消当前选中状态
+    void ClearSelection();
 
 private:
     // 视图管理
@@ -47,4 +56,21 @@ private:
     // 辅助函数：绘制网格和数轴
     void DrawGrid(wxGraphicsContext &gc);
     void DrawAxes(wxGraphicsContext &gc);
+    
+    Footprint* footprint_ = nullptr;           // 当前正在编辑的封装
+    FootprintItem* selectedItem_ = nullptr;    // 当前选中的图元
+
+    FootprintRenderer renderer_;
+
+    // 当前可见图层，默认全部显示
+    std::vector<Layer> visibleLayers_ = {
+        Layer::F_Cu,
+        Layer::B_Cu,
+        Layer::F_Mask,
+        Layer::B_Mask,
+        Layer::F_Silkscreen,
+        Layer::B_Silkscreen,
+        Layer::F_Paste,
+        Layer::B_Paste
+    };
 };
