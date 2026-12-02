@@ -1,3 +1,4 @@
+#include "FootprintCanvas.hpp"
 #include "MainFrame.hpp"
 
 #include <wx/listbox.h>
@@ -64,6 +65,12 @@ MainFrame::MainFrame(const wxString& title)
     Bind(wxEVT_MENU, &MainFrame::OnAbout, this, wxID_ABOUT);
     Bind(wxEVT_MENU, &MainFrame::OnToggleLibrary, this, ID_ToggleLibrary);
     Bind(wxEVT_MENU, &MainFrame::OnToggleProperty, this, ID_ToggleProperty);
+    // 删除选中的图元
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) {
+        if (auto* canvas = dynamic_cast<FootprintCanvas*>(canvasPanel_)) {
+            canvas->DeleteSelectedItem();
+        }
+    }, wxID_DELETE);
     Bind(wxEVT_BUTTON, &MainFrame::OnToggleLibrary, this, ID_ToggleLibrary);
     Bind(wxEVT_BUTTON, &MainFrame::OnToggleProperty, this, ID_ToggleProperty);
 
@@ -169,10 +176,7 @@ wxPanel* MainFrame::BuildLibraryPanel(wxWindow* parent)
 // ============================== 中间：画布 ==============================
 wxPanel* MainFrame::BuildCanvasPanel(wxWindow* parent)
 {
-    // 画布先只是一个空面板；等画布控件做好后，把这里换成自己的控件即可
-    auto* panel = new wxPanel(parent, wxID_ANY);
-    panel->SetBackgroundColour(wxColour(250, 250, 250));
-    return panel;
+    return new FootprintCanvas(parent);
 }
 
 // ============================== 右侧：属性 ==============================

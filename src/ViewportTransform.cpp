@@ -80,7 +80,7 @@ void ViewportTransform::ZoomAt(
 
     // 3. 重新计算偏移量，保持鼠标指向的模型点不动
     offsetX_ = screenPoint.x - canvasWidth_ / 2.0 - modelPoint.x * scale_;
-    offsetY_ = canvasHeight_ / 2.0 + modelPoint.y * scale_ - screenPoint.y;
+    offsetY_ = screenPoint.y - canvasHeight_ / 2.0 + modelPoint.y * scale_;
 }
 
 

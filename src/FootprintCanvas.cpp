@@ -40,13 +40,22 @@ FootprintCanvas::FootprintCanvas(wxWindow* parent)
     Bind(wxEVT_RIGHT_DOWN, &FootprintCanvas::OnRightDown, this);
     // 松开鼠标右键
     Bind(wxEVT_RIGHT_UP, &FootprintCanvas::OnRightUp, this);
+
+    Bind(wxEVT_KEY_DOWN, &FootprintCanvas::OnKeyDown, this);
+    Bind(wxEVT_MOUSE_CAPTURE_LOST, &FootprintCanvas::OnMouseCaptureLost, this);
+    Bind(wxEVT_LEAVE_WINDOW, &FootprintCanvas::OnMouseLeave, this);
 };
 
 // 设置当前正在编辑的封装
 void FootprintCanvas::SetFootprint(Footprint* footprint)
 {
-    footprint_ = footprint;     // 更新当前封装
-    selectedItem_ = nullptr;    // 清除之前的选中状态
+    footprint_ = footprint != nullptr ? footprint : &localFootprint_;
+    selectedIndex_ = NoSelection;
+    hoveredIndex_ = NoSelection;
+    pendingPoints_.clear();
+    isDraggingItem_ = false;
+
+    if (HasCapture()) ReleaseMouse();
     Refresh(false);
 }
 
@@ -74,10 +83,12 @@ void FootprintCanvas::OnPaint(wxPaintEvent &event) {
             *footprint_,
             viewport_,
             visibleLayers_,
-            selectedItem_
+            GetSelectedItem() != nullptr ? GetSelectedItem() 
+            : (hoveredIndex_ < footprint_->items.size() ? footprint_->items[hoveredIndex_].get() : nullptr)
         );
     }
     // 释放Create()动态创建的指针
+    DrawToolPreview(*gc);
     delete gc;
 }
 
@@ -222,6 +233,42 @@ void FootprintCanvas::OnMouseMove(wxMouseEvent &event) {
         lastMousePosition_ = currentPosition;
 
         Refresh(false);
+        return;
+    }
+    // 2. 左键拖动图元
+    if (isDraggingItem_ && event.LeftIsDown() &&
+        selectedIndex_ < footprint_->items.size()) {
+        const Point2D model = EventToModel(event, true);
+        const double dx = model.x - lastDragModel_.x;
+        const double dy = model.y - lastDragModel_.y;
+
+        if (dx != 0.0 || dy != 0.0) {
+            std::string error;
+
+            if (editorService_.MoveItem(
+                    *footprint_, selectedIndex_, dx, dy, &error)) {
+                lastDragModel_ = model;
+                Refresh(false);
+            } else {
+                ReportEditError(error);
+                isDraggingItem_ = false;
+                if (HasCapture()) ReleaseMouse();
+            }
+        }
+        return;
+    }
+
+    // 更新鼠标位置
+    cursorModel_ = EventToModel(event, true);
+    cursorValid_ = true;
+
+    if (currentTool_ == CanvasTool::Select) {
+        UpdateHoverAt({
+            static_cast<double>(event.GetX()),
+            static_cast<double>(event.GetY())
+        });
+    } else {
+        Refresh(false);
     }
 }
 
@@ -237,7 +284,7 @@ void FootprintCanvas::OnRightDown(wxMouseEvent &event) {
     hasRightDragged_ = false;
 
     // 捕获鼠标，保证即使鼠标移出了Canvas也能接收事件
-    CaptureMouse();
+    if (!HasCapture()) CaptureMouse();
 }
 
 // 松开右键
@@ -264,6 +311,13 @@ void FootprintCanvas::OnLeftDown(wxMouseEvent &event) {
     SetFocus();
 
     if (footprint_ == nullptr) return;    // 如果当前没有封装，直接结束
+    
+    // 绘图工具单独处理
+    if (currentTool_ != CanvasTool::Select) {
+        HandleToolClick(EventToModel(event, true));
+        Refresh(false);
+        return;
+    }
 
     // 记录鼠标点击位置
     const wxPoint clickPosition = event.GetPosition();
@@ -281,31 +335,60 @@ void FootprintCanvas::OnLeftDown(wxMouseEvent &event) {
         static_cast<double>(clickPosition.y)
     };
 
-    // 调用 HitTester 判断点击了哪个图元
-    selectedItem_ = HitTester::FindItemAt(
+    FootprintItem* hit = HitTester::FindItemAt(
         *footprint_,
         viewport_,
         screenPosition,
         visibleLayers_,
         6.0
     );
-    // TODO: 根据当前工具状态决定选择图元还是创建图元
-    (void)modelPosition;  // 先占位避免警告
+
+    // 把命中的图元转为下标
+    selectedIndex_ = NoSelection;
+
+    for (std::size_t i = 0; i < footprint_->items.size(); ++i) {
+        if (hit != nullptr && footprint_->items[i].get() == hit) {
+            selectedIndex_ = i;
+            break;
+        }
+    }
+
+    hoveredIndex_ = selectedIndex_;
+    isDraggingItem_ = selectedIndex_ != NoSelection;
+
+    if (isDraggingItem_) {
+        lastDragModel_ = viewport_.SnapToGrid(
+            modelPosition, gridSpacing_
+        );
+
+        if (!HasCapture()) CaptureMouse();
+    }
+
+    Refresh(false);
 }
 
 // 松开左键
 void FootprintCanvas::OnLeftUp(wxMouseEvent &event) {
-    // TODO: 后续处理绘图完成、图元拖动结束等操作
-    (void)event; // 先占位避免警告
+    (void)event;
+    isDraggingItem_ = false;
+    if (HasCapture()) ReleaseMouse();
 }
 
 // 获取当前选中的图元
 FootprintItem* FootprintCanvas::GetSelectedItem() const {
-    return selectedItem_;
+    if (footprint_ == nullptr || selectedIndex_ >= footprint_->items.size()) {
+            return nullptr;
+        }
+
+        return footprint_->items[selectedIndex_].get();
 }
 
 // 取消当前选中状态
 void FootprintCanvas::ClearSelection() {
-    selectedItem_ = nullptr;
+    selectedIndex_ = NoSelection;
+    hoveredIndex_ = NoSelection;
+    isDraggingItem_ = false;
+    
+    if (HasCapture()) ReleaseMouse();
     Refresh(false);
 }

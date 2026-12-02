@@ -12,8 +12,8 @@ namespace {
             if (visibleLayer == layer) {
                 return true;
             }
-            return false;
         }
+        return false;
     }
 
     // 判定图元可见性
@@ -51,8 +51,6 @@ FootprintItem* HitTester::FindItemAt(
     const std::vector<Layer> &visibleLayers,
     double tolerancePixels
 ) {
-    (void)visibleLayers;
-
     // 1. 检查缩放比例
     const double scale = viewport.GetScale();
     if (scale <= 0.0) return nullptr;

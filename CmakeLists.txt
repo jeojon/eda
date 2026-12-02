@@ -54,6 +54,20 @@ find_package(wxWidgets REQUIRED COMPONENTS core base)
 add_executable(outiline WIN32
     src/app.cpp
     src/MainFrame.cpp
+    # B: 视图变换
+    src/ViewportTransform.cpp
+    # B: Canvas
+    src/FootprintCanvas.cpp
+    # B: Renderer
+    src/FootprintRenderer.cpp
+    # B: HitTester
+    src/HitTester.cpp
+    src/FootprintCanvasTools.cpp
+
+    # A: 数据模型和编辑
+    src/FootprintItem.cpp
+    src/Graphicitem.cpp
+    src/FootprintEditorService.cpp
 )
 
 target_include_directories(outiline PRIVATE include)
