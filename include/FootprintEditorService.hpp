@@ -1,7 +1,7 @@
 #pragma once
 
 #include "IFootprintEditor.hpp"
-#include "Graphicitem.hpp"
+#include "GraphicItem.hpp"
 
 // 编辑接口的具体实现类。
 // 服务不持有 Footprint，所有编辑操作均作用于调用方传入的封装。

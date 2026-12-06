@@ -3,7 +3,7 @@
 // 封装文件（.fp）的读写 + 元件库目录扫描，不依赖 wxWidgets。
 
 #include "FootprintItem.hpp"
-#include "Graphicitem.hpp"
+#include "GraphicItem.hpp"
 #include "GeometryTypes.hpp"
 
 #include <string>

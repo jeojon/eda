@@ -1,4 +1,4 @@
-#include "Graphicitem.hpp"
+#include "GraphicItem.hpp"
 #include <cmath>
 #include <algorithm>
 
