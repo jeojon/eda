@@ -107,8 +107,8 @@
  *
  * Board不支持普通拷贝，但支持移动。
  */
-// PCB 中所有持久化对象共用一套 ID。0 表示无效或尚未分配。
-// ID 不随 vector 的位置变化，删除后不复用；位号、焊盘编号不是对象 ID。
+// 保存在这块板里的对象共用一套 ID。0 表示无效或尚未分配。
+// 删除对象后不复用旧 ID，避免画布或已保存的引用指向另一个对象。
 using ObjectId = std::uint64_t;
 inline constexpr ObjectId InvalidId = 0;
 
@@ -120,12 +120,12 @@ struct LayerGroup
     std::vector<Layer> layers;
 };
 
-// 工程内的封装快照：导入时逐个 Clone 图元，与外部元件库脱离。
-// 封装一经引用不原地修改；若需不同版本，应导入新的快照。
+// 工程内的封装副本，导入时逐个复制原图元。
+// 需要使用另一版封装时，重新导入一个副本。
 struct BoardFootprint
 {
     ObjectId id = InvalidId;
-    std::string libraryKey; // 来源标识，仅用于追溯，不作为文件加载依赖
+    std::string libraryKey; // 记录封装来源，加载时使用工程里的副本
     Footprint footprint;
 };
 
@@ -134,7 +134,7 @@ struct BoardFootprint
 struct ComponentInstance
 {
     ObjectId id = InvalidId;
-    ObjectId footprintId = InvalidId;
+    ObjectId footprintId = InvalidId; // 指向 Board::footprints 中已导入的封装
     std::string reference;  // 非空且全板唯一，例如 R1
     std::string value;      // 可为空，例如 10k
     Point2D position;
@@ -158,13 +158,13 @@ inline bool operator!=(const PinRef& a, const PinRef& b)
     return !(a == b);
 }
 
-// 逻辑网络与物理铜几何分离。一个引脚最多归属一个网络。
+// 网络记录哪些引脚应该接通。一个引脚最多属于一个网络。
 // 网络名称全板唯一且非空，pins 至少一个、无重复；未布线的网络合法。
 struct Net
 {
     ObjectId id = InvalidId;
     std::string name;
-    std::vector<PinRef> pins;
+    std::vector<PinRef> pins; // 期望接通的引脚，实际连接情况由编辑服务计算
 };
 
 // 一个 Track 是一段具有线宽的直线铜走线；只允许 F_Cu 或 B_Cu。
@@ -179,7 +179,8 @@ struct Track
     Layer layer = Layer::F_Cu;
 };
 
-// 双层板通孔过孔，连接 F_Cu 与 B_Cu，diameter 为外径，drill 为孔径。
+// 双层板过孔连接 F_Cu 和 B_Cu。diameter 是铜环外径，drill 是中间钻孔的直径。
+// 铜只在孔边和孔壁上，画图或判断接通时需要考虑中心的孔。
 struct Via
 {
     ObjectId id = InvalidId;
@@ -196,21 +197,21 @@ struct CopperPour
 {
     ObjectId id = InvalidId;
     ObjectId netId = InvalidId;
-    std::vector<Point2D> boundary;
+    std::vector<Point2D> boundary; // 板上顶点，编辑服务会自动检查末点到首点的边
     Layer layer = Layer::F_Cu;
     double clearance = 0.2;
 };
 
-// 默认参数
-// 实际异网络间距取全局规则和参与对象专用 clearance 的最大值。
+// 异网铜的最小间距取板级 clearance、相关焊盘和覆铜各自要求的最大值。
+// 下列长度均以 mm 为单位。
 struct DesignRules
 {
     double clearance = 0.2;
     double defaultTrackWidth = 0.25;
     double defaultViaDiameter = 0.6;
     double defaultViaDrill = 0.3;
-    double boardEdgeClearance = 0.25;
-    double componentSpacing = 1.0;
+    double boardEdgeClearance = 0.25; // 铜外缘离板边的距离，也用于自动布局
+    double componentSpacing = 1.0;   // 自动布局时元件包围盒之间的最小间距
 };
 
 // PCB 模型：保存的持久化设计数据。
@@ -224,12 +225,12 @@ public:
 
     std::vector<BoardFootprint> footprints;
     std::vector<ComponentInstance> components;
-    std::vector<Net> nets;
+    std::vector<Net> nets; // 引脚的分组记录，走线、过孔和覆铜用 netId 引用它
     std::vector<Track> tracks;
     std::vector<Via> vias;
     std::vector<CopperPour> copperPours;
-
-    // 固定双层板。包括多种层
+    DesignRules rules; // 随工程保存，布局和布线时读取这里的参数
+    // 将铜、阻焊、丝印和锡膏层按板面分组。
     std::vector<LayerGroup> layerGroups =
     {
         {
@@ -256,7 +257,7 @@ public:
 
     // 下一个可用 ID，须非零且大于所有已分配的持久化对象 ID。
     // 保存、加载时保留此值，不能仅按容器长度重新生成。
-    ObjectId nextId = 1;
+    ObjectId nextId = 1; // 继续分配对象编号的位置，删对象时也照原值往后分配
 
     // Footprint 持有 unique_ptr，Board 禁止浅拷贝，可移动。
     Board() = default;

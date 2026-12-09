@@ -282,62 +282,56 @@
  *
  */
 
-//本结构体记录编辑操作结果，实验二的一次操作可能同时影响很多对象。例如自动布线可能创建五条走线和两个过孔。因此我们将返回结果集中到一个结构体中。
 // 编辑结果不持有 Board 内部对象的指针；调用者按 ID 重新读取数据。
 // success=false 时 error 非空、三个 ID 列表为空，Board（含 nextId）保持不变。
 struct EditResult
 {
     bool success = false;
     std::string error;
-    std::vector<ObjectId> createdIds;
-    std::vector<ObjectId> updatedIds;
-    std::vector<ObjectId> removedIds;
+    std::vector<ObjectId> createdIds; // 新增对象的 ID，例如一条路径可能同时新增走线和过孔
+    std::vector<ObjectId> updatedIds; // 修改后沿用的 ID，例如移动后的原元件
+    std::vector<ObjectId> removedIds; // 本次一起删除的对象，包括删除元件后变空的网络
 };
 
-//本结构体描述焊盘的全局信息
-// 焊盘经过元件姿态变换后的全局信息。按值返回，不依赖原封装指针寿命。
-// THT 的 copperLayers 同时含 F_Cu、B_Cu；SMD 只有一个铜层。
+// 焊盘放到板上后的位置、角度、尺寸和铜层。返回值可以独立保存。
+// 通孔焊盘有正反两个铜层，贴片焊盘只有所在面的一层。
 struct PadWorld
 {
-    PinRef pin;          //这个焊盘属于哪个元件
-    ObjectId netId = InvalidId;          //这个焊盘属于哪个电气网络
+    PinRef pin;          // 元件 ID 和焊盘编号
+    ObjectId netId = InvalidId;          // 未入网时为 0
     std::string name;
     Point2D position;
     PadKind kind = PadKind::Smd;
     PadShape shape = PadShape::RoundedRect;
     double width = 0.0;
     double height = 0.0;
-    double rotation = 0.0;
+    double rotation = 0.0;  // 焊盘在板上的角度，已计入元件的旋转与背面镜像
     double drill = 0.0;
     double maskExpansion = 0.0;
-    double clearance = 0.0;
-    std::vector<Layer> copperLayers;       //这个焊盘在哪些铜层上导电
+    double clearance = 0.0; // 这只焊盘对异网铜要求的最小间距
+    std::vector<Layer> copperLayers;       // 焊盘所在的铜层
 };
 
-//  本结构体记录自动布局参数
-// 自动布局：按选中 ID 的顺序排布，依据实际包围盒计算行列间距。
+// 按传入的元件 ID 顺序排成多行。起点是第一个元件包围盒的左下角。
 struct LayoutOptions
 {
-    Point2D startPosition{5.0, 5.0};  //从哪个位置开始布局
-    double horizontalSpacing = 2.0;     //相邻元件的水平间距
-    double verticalSpacing = 2.0;     //相邻行之间的垂直间距
-    std::size_t columns = 4;       //每行最多放置多少个元件
+    Point2D startPosition{5.0, 5.0};  // 从哪个位置开始布局
+    double horizontalSpacing = 2.0;     // 相邻元件的水平间距
+    double verticalSpacing = 2.0;     // 相邻行之间的垂直间距
+    std::size_t columns = 4;       // 每行最多放置多少个元件
 };
-
-
 
 // 自动布线搜索选项。
 // preferredLayer 仅用于路径选择偏好，不能覆盖实际焊盘层归属。
 struct RouteOptions
 {
-    double gridStep = 0.25;       //将整个 PCB 转换为搜索栅格时，每个栅格之间的距离。
-    bool allowVias = true;
+    double gridStep = 0.25;       // 相邻栅格点之间的距离，单位 mm
+    bool allowVias = true;       // 是否允许新建过孔
     Layer preferredLayer = Layer::F_Cu;
-    double viaPenalty = 5.0;
+    double viaPenalty = 5.0;     // 新增一个过孔的搜索代价，值越大越倾向少打孔
     std::size_t maxExpandedNodes = 500000; // 限制搜索开销，耗尽时正常报告失败
 };
 
-// 本结构体表示候选布线路径
 // 两端须归属于同一个现有网络 netId；所有候选 Track/Via 的 id 为 0，
 // netId 等于 route.netId。CommitRoute 统一分配 ID，整体校验后才入库。
 struct RouteDraft
@@ -348,77 +342,77 @@ struct RouteDraft
     std::vector<Track> tracks;
     std::vector<Via> vias;
 };
-//自动布线结果
+// 自动布线的新增铜长度、过孔数和搜索节点数。
 struct RouteResult
 {
     EditResult edit;
     double totalLength = 0.0; // 本次新增走线长度，mm，不包含过孔垂直长度
     std::size_t viaCount = 0;
-    std::size_t expandedNodes = 0;
+    std::size_t expandedNodes = 0; // 实际扩展的节点数，搜索失败时也可读取
 };
 
 // 连通组按实际铜几何计算；同网但尚未被铜连接的引脚分属不同组。
 struct NetConnectivity
 {
     ObjectId netId = InvalidId;
-    std::vector<std::vector<PinRef>> connectedGroups;
+    std::vector<std::vector<PinRef>> connectedGroups; // 每组里的引脚都能沿现有铜互相到达
     bool IsConnected() const { return connectedGroups.size() == 1; }
 };
 
 // 无状态业务服务。所有正常校验失败的编辑操作不改变 Board（含 nextId）。
-// 查询指针仅临时使用；编辑后必须重新查询。坐标 mm，角度为度。
+// 查询指针仅临时使用；编辑后必须重新查询。长度用 mm，角度用度。
 class BoardEditorService
 {
 public:
-    //拷贝实验一封装并分配新 ID
+    // 拷贝实验一封装并分配新 ID
     EditResult ImportFootprint(Board& board, const Footprint& footprint,
                                const std::string& libraryKey = "") const;
 
-    //创建一个元件实例新实例 draft.id=0，封装存在，reference 非空唯一。
+    // 放置新元件。draft.id 为 0，封装已导入，位号非空且不重复。
+    // 铜冲突或安全间距不足时放置失败。
     EditResult AddComponent(Board& board, const ComponentInstance& draft) const;
     // 修改元件属性，保留原 ID 和 footprintId，允许修改位号、值、位置、角度和板面。
     // 相关网络已有铜几何时，不允许改变姿态；需要先拆除相关走线等。
+    // 移动、旋转或翻面时检查元件新位置与其他铜的间距。
     EditResult UpdateComponent(Board& board, ObjectId componentId,
                                const ComponentInstance& replacement) const;
 
-
-    //修改元件位置相对平移
+    // 按 dx、dy 移动元件
     EditResult MoveComponent(Board& board, ObjectId componentId, double dx, double dy) const;
-    //修改元件角度相对逆时针旋转
+    // 在原角度上加 angle，逆时针为正
     EditResult RotateComponent(Board& board, ObjectId componentId, double angle) const;
-    //切换元件正反面，翻面
+    // 将元件翻到另一面
     EditResult FlipComponent(Board& board, ObjectId componentId) const;
 
-
-    // 删除元件及允许删除的关联数据
+    // 删除元件及其引脚。相关网络已有铜时返回失败，否则一并删除因此变空的网络。
     EditResult RemoveComponent(Board& board, ObjectId componentId) const;
-    // 自动排列多个元件
+    // 从给定起点按 componentIds 的顺序排成多行。遇到板框、间距或已布线限制时整次失败。
+    // 铜间距按所有元件最终位置检查。
     EditResult AutoLayout(Board& board, const std::vector<ObjectId>& componentIds,
                           const LayoutOptions& options = {}) const;
 
     // 创建逻辑网络；引脚存在、互不重复且未入网，名称唯一。
+    // 一次检查整批引脚入网后的铜间距，外部铜有冲突时不写入。
     EditResult AddNet(Board& board, const std::string& name,
                       const std::vector<PinRef>& pins) const;
-    //建立两个引脚之间的逻辑连接，两端无网则创建网络，一端已入网则加入；同网无变化成功，异网拒绝。
+    // 两个引脚均未入网时创建网络，一端已入网时将另一端加入。
+    // 同网直接返回成功，归属不同网络时返回失败。入网前检查与其他铜的间距。
     EditResult ConnectPins(Board& board, const PinRef& first, const PinRef& second) const;
-    //删除没有铜几何引用的网络，当有 Track、Via 或 CopperPour 引用时拒绝删除。
+    // 删除没有铜几何引用的网络，当有 Track、Via 或 CopperPour 引用时拒绝删除。
     EditResult RemoveNet(Board& board, ObjectId netId) const;
 
-
-    // 校验成功不返回新 ID；整条候选路径通过后才分配 ID 并保存。
-
-    //检查候选布线路径是否合法
+    // 预览路径时可调用。检查板框、间距和两端是否接通，Board 保持原样。
     EditResult ValidateRoute(const Board& board, const RouteDraft& route) const;
-    //校验并保存候选布线路径
+    // 用户确认后保存。路径通过校验才分配 ID，新增 ID 按先走线后过孔的顺序返回。
     EditResult CommitRoute(Board& board, const RouteDraft& route) const;
-    //删除走线
+    // 删除走线
     EditResult RemoveTrack(Board& board, ObjectId trackId) const;
-    //删除过孔
+    // 删除过孔
     EditResult RemoveVia(Board& board, ObjectId viaId) const;
 
-    //添加固定实心覆铜区域
+    // 添加固定实心覆铜。草稿 ID 填 0；netId 填 0 时创建无网络铜区，也会挡住新走线。
     EditResult AddCopperPour(Board& board, const CopperPour& pour) const;
-    //	删除覆铜区域
+    // 删除覆铜区域
     EditResult RemoveCopperPour(Board& board, ObjectId pourId) const;
 
     // 自动布线：先搜索候选，再复用 CommitRoute；失败不保留半条走线。
@@ -429,34 +423,35 @@ public:
                              const RouteOptions& options = {}) const;
 
     // 算法和画布共用的只读查询。
-    //根据 ID 查找封装
+    // 根据 ID 查找封装
     const BoardFootprint* GetFootprint(const Board& board, ObjectId footprintId) const;
-    //根据 ID 查找元件
+    // 根据 ID 查找元件
     const ComponentInstance* GetComponent(const Board& board, ObjectId componentId) const;
-    //根据 ID 查找网络
+    // 根据 ID 查找网络
     const Net* GetNet(const Board& board, ObjectId netId) const;
-    //查询引脚所属网络
+    // 查询引脚所属网络
     ObjectId GetPinNet(const Board& board, const PinRef& pin) const;
 
-    // Front: R(theta)*p+t；Back: R(theta)*(-p.x,p.y)+t；暂不叠加 Footprint.pos。
-    //局部坐标转全局坐标
+    // 背面先将局部 X 取反，两面均随后旋转和平移。暂不叠加 Footprint.pos。
+    // 局部坐标转全局坐标
     std::optional<Point2D> LocalToBoard(const Board& board, ObjectId componentId, Point2D local) const;
-    //全局坐标转局部坐标
+    // 全局坐标转局部坐标
     std::optional<Point2D> BoardToLocal(const Board& board, ObjectId componentId, Point2D world) const;
 
     // 背面交换 F/B 图层；无效参数返回 nullopt。
-    //计算翻面后的图层
+    // 计算翻面后的图层
     std::optional<Layer> MapComponentLayer(const Board& board, ObjectId componentId, Layer localLayer) const;
-    //计算焊盘全局几何
+    // 绘制或布线前查询焊盘的板上坐标、转角和铜层。找不到引脚或数据无效时返回 nullopt。
     std::optional<PadWorld> GetPadWorld(const Board& board, const PinRef& pin) const;
-    //计算元件全局包围盒
+    // 取得能罩住整个元件的板上矩形。调用方先检查结果中的 valid。
     Bounds GetComponentBounds(const Board& board, ObjectId componentId) const;
 
-    //	计算网络实际连通组
+    // 返回已被铜接通的引脚组。网络不存在或数据无效时返回 nullopt。
     std::optional<NetConnectivity> GetNetConnectivity(const Board& board, ObjectId netId) const;
 
 private:
-    // 只读计算候选路径，不修改 Board。内部搜索状态在 CPP 实现时再定义。
+    // 搜索并校验候选路径，结果写入 route，Board 保持原样。
+    // 已接通时返回成功和空路径；搜索失败时 route 为空，可从 error 取得失败原因。
     bool FindRoute(const Board& board, const PinRef& start, const PinRef& end,
                    const RouteOptions& options, RouteDraft& route,
                    std::size_t& expandedNodes, std::string* error = nullptr) const;
